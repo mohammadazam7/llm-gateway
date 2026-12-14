@@ -54,7 +54,8 @@ class ProviderError(Exception):
 
 
 class Provider(Protocol):
-    name: str
+    @property
+    def name(self) -> str: ...
 
     async def complete(self, request: ChatRequest) -> ChatResponse: ...
 

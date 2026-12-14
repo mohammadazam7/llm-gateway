@@ -13,6 +13,9 @@ authors = [{ name = "Mohammad Azam" }]
 keywords = ["llm", "gateway", "routing", "fallback", "observability"]
 dependencies = []
 
+[project.scripts]
+llm-gateway-bench = "llm_gateway.bench:main"
+
 [project.urls]
 Repository = "https://github.com/mohammadazam7/llm-gateway"
 
