@@ -8,8 +8,15 @@ A per-provider circuit breaker stops the router from waiting on a provider
 that is down: after three failures in a row it is skipped for a cooldown,
 then one trial request checks whether it is back.
 
-This is an early version. Budgets, a response cache, tracing and an
-OpenAI-compatible HTTP server are next.
+Per-team budgets cap what each team (or agent) can spend in a window, a day
+by default. The router checks the budget before calling any provider and
+charges the actual cost after the response, so a team that has run out is
+refused without an upstream call. Set `estimate_usd` to a per-request upper
+bound to stop the last request from going over; without it, one request can
+overshoot the limit by its own cost.
+
+This is an early version. A response cache, tracing and an OpenAI-compatible
+HTTP server are next.
 
 ## Failover benchmark
 
