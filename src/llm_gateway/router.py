@@ -4,6 +4,9 @@ Each request tries the providers in order. An attempt ends when the provider
 answers, raises ProviderError, or runs past the per-attempt timeout; the last
 two move on to the next provider. Every attempt is recorded so a caller can
 see where the time went.
+
+When breakers are on, a provider whose breaker is open is skipped without
+waiting, and recorded as "skipped".
 """
 
 from __future__ import annotations
@@ -13,13 +16,14 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from llm_gateway.breaker import CircuitBreaker
 from llm_gateway.providers import ChatRequest, ChatResponse, Provider, ProviderError
 
 
 @dataclass(frozen=True)
 class Attempt:
     provider: str
-    outcome: str  # "ok", "error" or "timeout"
+    outcome: str  # "ok", "error", "timeout" or "skipped"
     elapsed_s: float
 
 
@@ -41,6 +45,7 @@ class AllProvidersFailed(Exception):
 class Router:
     providers: Sequence[Provider]
     attempt_timeout_s: float = 1.0
+    breakers: dict[str, CircuitBreaker] | None = None
     attempts_log: list[Attempt] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -49,22 +54,39 @@ class Router:
         if self.attempt_timeout_s <= 0:
             raise ValueError("attempt_timeout_s must be positive")
 
+    @classmethod
+    def with_breakers(
+        cls,
+        providers: Sequence[Provider],
+        attempt_timeout_s: float = 1.0,
+        failure_threshold: int = 3,
+        cooldown_s: float = 5.0,
+    ) -> Router:
+        breakers = {p.name: CircuitBreaker(failure_threshold, cooldown_s) for p in providers}
+        return cls(providers, attempt_timeout_s, breakers)
+
     async def complete(self, request: ChatRequest) -> RoutedResponse:
         start = time.perf_counter()
         attempts: list[Attempt] = []
         for provider in self.providers:
+            breaker = self.breakers.get(provider.name) if self.breakers else None
+            if breaker is not None and not breaker.allow():
+                attempts.append(Attempt(provider.name, "skipped", 0.0))
+                continue
             t0 = time.perf_counter()
             try:
                 response = await asyncio.wait_for(
                     provider.complete(request), timeout=self.attempt_timeout_s
                 )
-            except ProviderError:
-                attempts.append(Attempt(provider.name, "error", time.perf_counter() - t0))
-                continue
-            except TimeoutError:
-                attempts.append(Attempt(provider.name, "timeout", time.perf_counter() - t0))
+            except (ProviderError, TimeoutError) as exc:
+                outcome = "error" if isinstance(exc, ProviderError) else "timeout"
+                attempts.append(Attempt(provider.name, outcome, time.perf_counter() - t0))
+                if breaker is not None:
+                    breaker.record_failure()
                 continue
             attempts.append(Attempt(provider.name, "ok", time.perf_counter() - t0))
+            if breaker is not None:
+                breaker.record_success()
             self.attempts_log.extend(attempts)
             return RoutedResponse(response, tuple(attempts), time.perf_counter() - start)
         self.attempts_log.extend(attempts)
