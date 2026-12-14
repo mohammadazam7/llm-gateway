@@ -15,8 +15,14 @@ refused without an upstream call. Set `estimate_usd` to a per-request upper
 bound to stop the last request from going over; without it, one request can
 overshoot the limit by its own cost.
 
-This is an early version. A response cache, tracing and an OpenAI-compatible
-HTTP server are next.
+An exact-match response cache returns the earlier answer when the same
+model, messages and max_tokens come in again, which is common with agent
+retries and loops. Entries expire after a TTL and the least recently used
+are dropped past `max_entries`. A cache hit makes no upstream call and is not
+charged to the team's budget; failed requests are never cached.
+
+This is an early version. Tracing and an OpenAI-compatible HTTP server are
+next.
 
 ## Failover benchmark
 

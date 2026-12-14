@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from llm_gateway.breaker import CircuitBreaker
 from llm_gateway.budgets import Budgets
+from llm_gateway.cache import ResponseCache
 from llm_gateway.providers import ChatRequest, ChatResponse, Provider, ProviderError
 
 
@@ -51,6 +52,7 @@ class Router:
     # Upper bound used for the pre-check, in USD per request. The actual cost is
     # charged after the response.
     estimate_usd: float = 0.0
+    cache: ResponseCache | None = None
     attempts_log: list[Attempt] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -71,6 +73,10 @@ class Router:
         return cls(providers, attempt_timeout_s, breakers)
 
     async def complete(self, request: ChatRequest) -> RoutedResponse:
+        if self.cache is not None:
+            cached = self.cache.get(request)
+            if cached is not None:
+                return RoutedResponse(cached, (Attempt("cache", "ok", 0.0),), 0.0)
         if self.budgets is not None:
             self.budgets.check(request.team, self.estimate_usd)
         start = time.perf_counter()
@@ -96,6 +102,8 @@ class Router:
                 breaker.record_success()
             if self.budgets is not None:
                 self.budgets.charge(request.team, response.cost_usd)
+            if self.cache is not None:
+                self.cache.put(request, response)
             self.attempts_log.extend(attempts)
             return RoutedResponse(response, tuple(attempts), time.perf_counter() - start)
         self.attempts_log.extend(attempts)
