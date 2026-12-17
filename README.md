@@ -25,7 +25,17 @@ Pass a `Tracer` to record one JSON line per request: team, model, status
 (`ok`, `cache_hit`, `all_failed` or `over_budget`), every provider tried with
 its outcome and time, the provider that answered and the cost.
 
-This is an early version. An OpenAI-compatible HTTP server is next.
+## HTTP endpoint
+
+`server.create_app(router)` returns a FastAPI app with
+`POST /v1/chat/completions` in the OpenAI chat format, so an existing OpenAI
+client only needs a new base URL. The `X-Team` header names the team for
+budgets and tracing. A team over budget gets 429 and a request no provider
+could answer gets 502, each with an OpenAI-style error body; malformed
+requests get 422. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
+
+This is an early version. A command to run the server from a config file and
+real provider adapters are next.
 
 ## Failover benchmark
 

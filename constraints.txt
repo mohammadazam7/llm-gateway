@@ -1,0 +1,2 @@
+# opentelemetry-api 1.46 broke instrumentation with FastAPI elsewhere; hold it back.
+opentelemetry-api<1.46
