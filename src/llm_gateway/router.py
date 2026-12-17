@@ -17,9 +17,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from llm_gateway.breaker import CircuitBreaker
-from llm_gateway.budgets import Budgets
+from llm_gateway.budgets import BudgetExceeded, Budgets
 from llm_gateway.cache import ResponseCache
 from llm_gateway.providers import ChatRequest, ChatResponse, Provider, ProviderError
+from llm_gateway.tracing import Tracer
 
 
 @dataclass(frozen=True)
@@ -53,6 +54,7 @@ class Router:
     # charged after the response.
     estimate_usd: float = 0.0
     cache: ResponseCache | None = None
+    tracer: Tracer | None = None
     attempts_log: list[Attempt] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
@@ -73,6 +75,47 @@ class Router:
         return cls(providers, attempt_timeout_s, breakers)
 
     async def complete(self, request: ChatRequest) -> RoutedResponse:
+        try:
+            out = await self._complete(request)
+        except AllProvidersFailed as err:
+            self._trace(request, "all_failed", err.attempts, None)
+            raise
+        except BudgetExceeded:
+            self._trace(request, "over_budget", (), None)
+            raise
+        status = "cache_hit" if out.attempts and out.attempts[0].provider == "cache" else "ok"
+        self._trace(request, status, out.attempts, out)
+        return out
+
+    def _trace(
+        self,
+        request: ChatRequest,
+        status: str,
+        attempts: tuple[Attempt, ...] | list[Attempt],
+        out: RoutedResponse | None,
+    ) -> None:
+        if self.tracer is None:
+            return
+        self.tracer.emit(
+            {
+                "team": request.team,
+                "model": request.model,
+                "status": status,
+                "attempts": [
+                    {
+                        "provider": a.provider,
+                        "outcome": a.outcome,
+                        "ms": round(a.elapsed_s * 1000, 2),
+                    }
+                    for a in attempts
+                ],
+                "provider": out.response.provider if out else None,
+                "cost_usd": out.response.cost_usd if out and status == "ok" else 0.0,
+                "total_ms": round(out.total_s * 1000, 2) if out else None,
+            }
+        )
+
+    async def _complete(self, request: ChatRequest) -> RoutedResponse:
         if self.cache is not None:
             cached = self.cache.get(request)
             if cached is not None:

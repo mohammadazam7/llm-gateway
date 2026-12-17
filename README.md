@@ -21,8 +21,11 @@ retries and loops. Entries expire after a TTL and the least recently used
 are dropped past `max_entries`. A cache hit makes no upstream call and is not
 charged to the team's budget; failed requests are never cached.
 
-This is an early version. Tracing and an OpenAI-compatible HTTP server are
-next.
+Pass a `Tracer` to record one JSON line per request: team, model, status
+(`ok`, `cache_hit`, `all_failed` or `over_budget`), every provider tried with
+its outcome and time, the provider that answered and the cost.
+
+This is an early version. An OpenAI-compatible HTTP server is next.
 
 ## Failover benchmark
 
