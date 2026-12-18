@@ -34,7 +34,18 @@ budgets and tracing. A team over budget gets 429 and a request no provider
 could answer gets 502, each with an OpenAI-style error body; malformed
 requests get 422. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
 
-This is an early version. A command to run the server from a config file and
+## Run it
+
+```bash
+llm-gateway --config gateway.example.toml --port 8080
+curl -s localhost:8080/v1/chat/completions -H 'X-Team: search' \
+  -d '{"model": "any", "messages": [{"role": "user", "content": "hello"}]}'
+```
+
+The TOML file lists the providers in fallback order and turns on the breaker,
+budgets, cache and tracing; leave a section out to turn that feature off. A
+typo in a key or a duplicate provider name is reported when the file loads.
+Only simulated providers exist so far, so the example runs without API keys;
 real provider adapters are next.
 
 ## Failover benchmark

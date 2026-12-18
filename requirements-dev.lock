@@ -22,6 +22,8 @@ certifi==2026.11.20
     #   requests
 charset-normalizer==3.5.3
     # via requests
+click==8.5.1
+    # via uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
 coverage==7.18.0
@@ -35,7 +37,9 @@ fastapi==0.168.2
 filelock==4.4.1
     # via cachecontrol
 h11==0.16.0
-    # via httpcore
+    # via
+    #   httpcore
+    #   uvicorn
 httpcore==1.0.9
     # via httpx
 httpx==0.29.0
@@ -141,3 +145,5 @@ typing-inspection==0.4.5
     #   pydantic
 urllib3==2.8.0
     # via requests
+uvicorn==0.58.0
+    # via llm-gateway (pyproject.toml)

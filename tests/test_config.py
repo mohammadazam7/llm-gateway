@@ -1,0 +1,58 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from llm_gateway.config import ConfigError, build_router, load
+from llm_gateway.server import create_app
+
+EXAMPLE = Path(__file__).resolve().parent.parent / "gateway.example.toml"
+
+
+def test_example_config_builds_a_full_router(tmp_path: Path) -> None:
+    cfg = tmp_path / "g.toml"
+    cfg.write_text(EXAMPLE.read_text())
+    router = load(cfg)
+    assert [p.name for p in router.providers] == ["primary", "backup"]
+    assert router.breakers is not None and set(router.breakers) == {"primary", "backup"}
+    assert router.budgets is not None and router.budgets.limit_for("search") == 20.0
+    assert router.budgets.limit_for("other") == 5.0
+    assert router.cache is not None and router.tracer is not None
+    assert router.tracer.path == tmp_path / "traces.jsonl"
+
+
+def test_served_app_answers_and_traces(tmp_path: Path) -> None:
+    cfg = tmp_path / "g.toml"
+    cfg.write_text(EXAMPLE.read_text())
+    body = {"model": "m", "messages": [{"role": "user", "content": "hi"}]}
+    r = TestClient(create_app(load(cfg))).post("/v1/chat/completions", json=body)
+    assert r.status_code == 200
+    assert (tmp_path / "traces.jsonl").read_text().count("\n") == 1
+
+
+def test_minimal_config_has_no_extras() -> None:
+    router = build_router({"providers": [{"name": "only"}]})
+    assert router.breakers is None and router.budgets is None and router.cache is None
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({}, "at least one"),
+        ({"providers": [{"kind": "simulated"}]}, "needs a name"),
+        ({"providers": [{"name": "a", "kind": "openai"}]}, "unknown kind"),
+        ({"providers": [{"name": "a", "latncy_s": 1}]}, "unknown keys"),
+        ({"providers": [{"name": "a"}, {"name": "a"}]}, "unique"),
+        ({"providers": [{"name": "a"}], "router": {"attempt_timeout_s": 0}}, "positive"),
+    ],
+)
+def test_bad_configs_say_what_is_wrong(data: dict[str, object], message: str) -> None:
+    with pytest.raises(ConfigError, match=message):
+        build_router(data)  # type: ignore[arg-type]
+
+
+def test_bad_toml(tmp_path: Path) -> None:
+    f = tmp_path / "bad.toml"
+    f.write_text("[[providers]\nname = 1")
+    with pytest.raises(ConfigError):
+        load(f)

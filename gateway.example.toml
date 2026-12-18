@@ -1,0 +1,28 @@
+# Two simulated providers so the gateway can be tried without API keys.
+[router]
+attempt_timeout_s = 2.0
+breaker = { failure_threshold = 3, cooldown_s = 30 }
+
+[[providers]]
+name = "primary"
+kind = "simulated"
+latency_s = 0.05
+
+[[providers]]
+name = "backup"
+kind = "simulated"
+latency_s = 0.10
+input_price = 0.001
+output_price = 0.003
+
+[budgets]
+window_s = 86400
+default_usd = 5.0
+teams = { search = 20.0 }
+
+[cache]
+ttl_s = 300
+max_entries = 1024
+
+[tracing]
+path = "traces.jsonl"

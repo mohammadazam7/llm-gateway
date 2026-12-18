@@ -1,0 +1,136 @@
+"""Build a router from a TOML file and serve it.
+
+Example (gateway.example.toml)::
+
+    [router]
+    attempt_timeout_s = 2.0
+    breaker = { failure_threshold = 3, cooldown_s = 30 }
+
+    [[providers]]
+    name = "primary"
+    kind = "simulated"
+    latency_s = 0.05
+
+    [budgets]
+    window_s = 86400
+    default_usd = 5.0
+    teams = { search = 20.0 }
+
+    [cache]
+    ttl_s = 300
+    max_entries = 1024
+
+    [tracing]
+    path = "traces.jsonl"
+
+Only the simulated provider exists so far; real HTTP adapters come later.
+"""
+
+from __future__ import annotations
+
+import argparse
+import tomllib
+from pathlib import Path
+from typing import Any
+
+from llm_gateway.breaker import CircuitBreaker
+from llm_gateway.budgets import Budgets
+from llm_gateway.cache import ResponseCache
+from llm_gateway.providers import Provider, SimulatedProvider
+from llm_gateway.router import Router
+from llm_gateway.tracing import Tracer
+
+_SIM_KEYS = {
+    "latency_s",
+    "error_rate",
+    "tail_prob",
+    "tail_factor",
+    "input_price",
+    "output_price",
+    "seed",
+}
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def _provider(entry: dict[str, Any]) -> Provider:
+    name = entry.get("name")
+    if not isinstance(name, str) or not name:
+        raise ConfigError("every provider needs a name")
+    kind = entry.get("kind", "simulated")
+    if kind != "simulated":
+        raise ConfigError(f"provider {name}: unknown kind {kind!r} (only 'simulated' so far)")
+    unknown = set(entry) - _SIM_KEYS - {"name", "kind"}
+    if unknown:
+        raise ConfigError(f"provider {name}: unknown keys {sorted(unknown)}")
+    return SimulatedProvider(name, **{k: v for k, v in entry.items() if k in _SIM_KEYS})
+
+
+def build_router(data: dict[str, Any], base: Path = Path(".")) -> Router:
+    entries = data.get("providers")
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError("add at least one [[providers]] entry")
+    providers = [_provider(e) for e in entries]
+    names = [p.name for p in providers]
+    if len(set(names)) != len(names):
+        raise ConfigError(f"provider names must be unique: {names}")
+
+    router_cfg = data.get("router", {})
+    breakers = None
+    if "breaker" in router_cfg:
+        b = router_cfg["breaker"]
+        breakers = {
+            n: CircuitBreaker(int(b.get("failure_threshold", 3)), float(b.get("cooldown_s", 5.0)))
+            for n in names
+        }
+    budgets = None
+    if "budgets" in data:
+        bc = data["budgets"]
+        budgets = Budgets(
+            {str(k): float(v) for k, v in bc.get("teams", {}).items()},
+            window_s=float(bc.get("window_s", 86_400)),
+            default_limit_usd=bc.get("default_usd"),
+        )
+    cache = None
+    if "cache" in data:
+        cc = data["cache"]
+        cache = ResponseCache(int(cc.get("max_entries", 1024)), float(cc.get("ttl_s", 300)))
+    tracer = None
+    if "tracing" in data:
+        path = data["tracing"].get("path")
+        tracer = Tracer(base / path if path else None)
+    try:
+        return Router(
+            providers,
+            attempt_timeout_s=float(router_cfg.get("attempt_timeout_s", 1.0)),
+            breakers=breakers,
+            budgets=budgets,
+            estimate_usd=float(router_cfg.get("estimate_usd", 0.0)),
+            cache=cache,
+            tracer=tracer,
+        )
+    except ValueError as err:
+        raise ConfigError(str(err)) from err
+
+
+def load(path: Path) -> Router:
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as err:
+        raise ConfigError(f"{path}: {err}") from err
+    return build_router(data, path.parent)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Serve the LLM gateway from a TOML config.")
+    ap.add_argument("--config", type=Path, required=True)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8080)
+    args = ap.parse_args(argv)
+    import uvicorn
+
+    from llm_gateway.server import create_app
+
+    uvicorn.run(create_app(load(args.config)), host=args.host, port=args.port)

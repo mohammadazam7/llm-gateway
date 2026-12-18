@@ -11,10 +11,11 @@ requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Mohammad Azam" }]
 keywords = ["llm", "gateway", "routing", "fallback", "observability"]
-dependencies = ["fastapi>=0.115"]
+dependencies = ["fastapi>=0.115", "uvicorn>=0.30"]
 
 [project.scripts]
 llm-gateway-bench = "llm_gateway.bench:main"
+llm-gateway = "llm_gateway.config:main"
 
 [project.urls]
 Repository = "https://github.com/mohammadazam7/llm-gateway"
