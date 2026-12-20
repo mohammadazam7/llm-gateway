@@ -45,8 +45,12 @@ curl -s localhost:8080/v1/chat/completions -H 'X-Team: search' \
 The TOML file lists the providers in fallback order and turns on the breaker,
 budgets, cache and tracing; leave a section out to turn that feature off. A
 typo in a key or a duplicate provider name is reported when the file loads.
-Only simulated providers exist so far, so the example runs without API keys;
-real provider adapters are next.
+The example uses simulated providers so it runs without API keys. A provider of
+kind `openai_compatible` calls any OpenAI-compatible chat API, hosted or local,
+with its key read from the environment variable named by `api_key_env`; 429s,
+5xx answers, timeouts and connection errors fall back to the next provider,
+while other 4xx answers are returned as errors because retrying elsewhere would
+not fix the request.
 
 ## Failover benchmark
 

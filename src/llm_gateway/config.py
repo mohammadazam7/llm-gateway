@@ -23,7 +23,14 @@ Example (gateway.example.toml)::
     [tracing]
     path = "traces.jsonl"
 
-Only the simulated provider exists so far; real HTTP adapters come later.
+Providers of kind "openai_compatible" call any OpenAI-compatible chat API::
+
+    [[providers]]
+    name = "local"
+    kind = "openai_compatible"
+    base_url = "http://localhost:8000/v1"
+    model = "my-model"
+    api_key_env = "LOCAL_API_KEY"   # optional; the key itself never goes in the file
 """
 
 from __future__ import annotations
@@ -36,10 +43,12 @@ from typing import Any
 from llm_gateway.breaker import CircuitBreaker
 from llm_gateway.budgets import Budgets
 from llm_gateway.cache import ResponseCache
+from llm_gateway.http_provider import OpenAICompatibleProvider
 from llm_gateway.providers import Provider, SimulatedProvider
 from llm_gateway.router import Router
 from llm_gateway.tracing import Tracer
 
+_HTTP_KEYS = {"base_url", "model", "api_key_env", "input_price", "output_price", "timeout_s"}
 _SIM_KEYS = {
     "latency_s",
     "error_rate",
@@ -60,12 +69,21 @@ def _provider(entry: dict[str, Any]) -> Provider:
     if not isinstance(name, str) or not name:
         raise ConfigError("every provider needs a name")
     kind = entry.get("kind", "simulated")
-    if kind != "simulated":
-        raise ConfigError(f"provider {name}: unknown kind {kind!r} (only 'simulated' so far)")
-    unknown = set(entry) - _SIM_KEYS - {"name", "kind"}
+    allowed = {"simulated": _SIM_KEYS, "openai_compatible": _HTTP_KEYS}.get(kind)
+    if allowed is None:
+        raise ConfigError(
+            f"provider {name}: unknown kind {kind!r} (use 'simulated' or 'openai_compatible')"
+        )
+    unknown = set(entry) - allowed - {"name", "kind"}
     if unknown:
         raise ConfigError(f"provider {name}: unknown keys {sorted(unknown)}")
-    return SimulatedProvider(name, **{k: v for k, v in entry.items() if k in _SIM_KEYS})
+    args = {k: v for k, v in entry.items() if k in allowed}
+    if kind == "simulated":
+        return SimulatedProvider(name, **args)
+    missing = [k for k in ("base_url", "model") if k not in args]
+    if missing:
+        raise ConfigError(f"provider {name}: missing {missing}")
+    return OpenAICompatibleProvider(name, **args)
 
 
 def build_router(data: dict[str, Any], base: Path = Path(".")) -> Router:

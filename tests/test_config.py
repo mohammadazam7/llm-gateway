@@ -40,7 +40,8 @@ def test_minimal_config_has_no_extras() -> None:
     [
         ({}, "at least one"),
         ({"providers": [{"kind": "simulated"}]}, "needs a name"),
-        ({"providers": [{"name": "a", "kind": "openai"}]}, "unknown kind"),
+        ({"providers": [{"name": "a", "kind": "grpc"}]}, "unknown kind"),
+        ({"providers": [{"name": "a", "kind": "openai_compatible"}]}, "missing"),
         ({"providers": [{"name": "a", "latncy_s": 1}]}, "unknown keys"),
         ({"providers": [{"name": "a"}, {"name": "a"}]}, "unique"),
         ({"providers": [{"name": "a"}], "router": {"attempt_timeout_s": 0}}, "positive"),
@@ -56,3 +57,23 @@ def test_bad_toml(tmp_path: Path) -> None:
     f.write_text("[[providers]\nname = 1")
     with pytest.raises(ConfigError):
         load(f)
+
+
+def test_http_provider_from_config() -> None:
+    from llm_gateway.http_provider import OpenAICompatibleProvider
+
+    router = build_router(
+        {
+            "providers": [
+                {
+                    "name": "local",
+                    "kind": "openai_compatible",
+                    "base_url": "http://localhost:8000/v1",
+                    "model": "m",
+                    "api_key_env": "LOCAL_KEY",
+                }
+            ]
+        }
+    )
+    (p,) = router.providers
+    assert isinstance(p, OpenAICompatibleProvider) and p.api_key_env == "LOCAL_KEY"
