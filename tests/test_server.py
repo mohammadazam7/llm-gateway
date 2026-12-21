@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from llm_gateway.budgets import Budgets
-from llm_gateway.providers import SimulatedProvider
+from llm_gateway.providers import ChatRequest, ChatResponse, RequestRejected, SimulatedProvider
 from llm_gateway.router import Router
 from llm_gateway.server import create_app
 
@@ -47,3 +47,21 @@ def test_bad_requests_are_422() -> None:
 
 def test_health() -> None:
     assert client(Router([SimulatedProvider("p")])).get("/healthz").json() == {"status": "ok"}
+
+
+class Refusing:
+    name = "strict"
+    input_price = 0.0
+    output_price = 0.0
+
+    async def complete(self, request: ChatRequest) -> ChatResponse:
+        raise RequestRejected(self.name, 400, "max_tokens is too large")
+
+
+def test_upstream_refusal_is_400_without_fallback() -> None:
+    backup = SimulatedProvider("backup", latency_s=0.001)
+    r = client(Router([Refusing(), backup])).post("/v1/chat/completions", json=BODY)
+    assert r.status_code == 400
+    err = r.json()["error"]
+    assert err["type"] == "invalid_request_error" and "max_tokens" in err["message"]
+    assert backup.calls == 0

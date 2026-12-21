@@ -19,7 +19,13 @@ from dataclasses import dataclass, field
 from llm_gateway.breaker import CircuitBreaker
 from llm_gateway.budgets import BudgetExceeded, Budgets
 from llm_gateway.cache import ResponseCache
-from llm_gateway.providers import ChatRequest, ChatResponse, Provider, ProviderError
+from llm_gateway.providers import (
+    ChatRequest,
+    ChatResponse,
+    Provider,
+    ProviderError,
+    RequestRejected,
+)
 from llm_gateway.tracing import Tracer
 
 
@@ -82,6 +88,9 @@ class Router:
             raise
         except BudgetExceeded:
             self._trace(request, "over_budget", (), None)
+            raise
+        except RequestRejected:
+            self._trace(request, "rejected", (), None)
             raise
         status = "cache_hit" if out.attempts and out.attempts[0].provider == "cache" else "ok"
         self._trace(request, status, out.attempts, out)

@@ -30,9 +30,9 @@ its outcome and time, the provider that answered and the cost.
 `server.create_app(router)` returns a FastAPI app with
 `POST /v1/chat/completions` in the OpenAI chat format, so an existing OpenAI
 client only needs a new base URL. The `X-Team` header names the team for
-budgets and tracing. A team over budget gets 429 and a request no provider
-could answer gets 502, each with an OpenAI-style error body; malformed
-requests get 422. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
+budgets and tracing. A team over budget gets 429, a request an upstream
+refused as invalid gets 400 and a request no provider could answer gets 502,
+each with an OpenAI-style error body; malformed requests get 422. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
 
 ## Run it
 
@@ -49,8 +49,8 @@ The example uses simulated providers so it runs without API keys. A provider of
 kind `openai_compatible` calls any OpenAI-compatible chat API, hosted or local,
 with its key read from the environment variable named by `api_key_env`; 429s,
 5xx answers, timeouts and connection errors fall back to the next provider,
-while other 4xx answers are returned as errors because retrying elsewhere would
-not fix the request.
+while other 4xx answers come back to the client as 400 because retrying
+elsewhere would not fix the request.
 
 ## Failover benchmark
 

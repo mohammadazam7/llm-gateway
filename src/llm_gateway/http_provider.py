@@ -6,7 +6,7 @@ named in the config, never from the config file itself.
 
 HTTP 429 and 5xx answers, timeouts and connection errors raise ProviderError,
 so the router falls back to the next provider. Other 4xx answers mean the
-request itself is wrong and are raised as ValueError, without fallback.
+request itself is wrong and are raised as RequestRejected, without fallback.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 import httpx
 
-from llm_gateway.providers import ChatRequest, ChatResponse, ProviderError
+from llm_gateway.providers import ChatRequest, ChatResponse, ProviderError, RequestRejected
 
 
 @dataclass
@@ -62,7 +62,7 @@ class OpenAICompatibleProvider:
         if r.status_code == 429 or r.status_code >= 500:
             raise ProviderError(self.name, f"upstream {r.status_code}")
         if r.status_code >= 400:
-            raise ValueError(f"{self.name} refused the request ({r.status_code}): {r.text[:200]}")
+            raise RequestRejected(self.name, r.status_code, r.text[:200])
         data = r.json()
         try:
             content = data["choices"][0]["message"]["content"]

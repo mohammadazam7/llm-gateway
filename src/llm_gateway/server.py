@@ -2,9 +2,9 @@
 
 POST /v1/chat/completions accepts the OpenAI chat request shape, so existing
 clients only change their base URL. The team is read from the X-Team header
-(default "default") for budgets and tracing. A team over budget gets 429 and
-a request no provider could answer gets 502, both with an OpenAI-style error
-body.
+(default "default") for budgets and tracing. A team over budget gets 429, a
+request the upstream refused as invalid gets 400 and a request no provider
+could answer gets 502, all with an OpenAI-style error body.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from llm_gateway.budgets import BudgetExceeded
-from llm_gateway.providers import ChatRequest, Message
+from llm_gateway.providers import ChatRequest, Message, RequestRejected
 from llm_gateway.router import AllProvidersFailed, Router
 
 
@@ -58,6 +58,8 @@ def create_app(router: Router) -> FastAPI:
             out = await router.complete(request)
         except BudgetExceeded as err:
             return _error(429, "budget_exceeded", str(err))
+        except RequestRejected as err:
+            return _error(400, "invalid_request_error", str(err))
         except AllProvidersFailed as err:
             return _error(502, "upstream_unavailable", str(err))
         r = out.response

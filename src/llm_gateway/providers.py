@@ -53,6 +53,19 @@ class ProviderError(Exception):
         self.reason = reason
 
 
+class RequestRejected(ValueError):
+    """The upstream refused the request itself (a 4xx other than 429).
+
+    Another provider would refuse it too, so the router does not fall back, and
+    the HTTP endpoint answers 400 rather than 500.
+    """
+
+    def __init__(self, provider: str, status: int, detail: str) -> None:
+        super().__init__(f"{provider} refused the request ({status}): {detail}")
+        self.provider = provider
+        self.status = status
+
+
 class Provider(Protocol):
     @property
     def name(self) -> str: ...

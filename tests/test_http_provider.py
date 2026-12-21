@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from llm_gateway.http_provider import OpenAICompatibleProvider
-from llm_gateway.providers import ChatRequest, Message, ProviderError
+from llm_gateway.providers import ChatRequest, Message, ProviderError, RequestRejected
 from llm_gateway.router import Router
 
 REQ = ChatRequest(model="any", messages=(Message("user", "hello"),))
@@ -60,7 +60,7 @@ def test_retryable_errors_become_provider_errors(status: int) -> None:
 
 
 def test_bad_request_is_not_retried() -> None:
-    with pytest.raises(ValueError, match="400"):
+    with pytest.raises(RequestRejected, match="400"):
         asyncio.run(provider(fake(400, {"error": "bad"})).complete(REQ))
 
 
