@@ -50,7 +50,10 @@ kind `openai_compatible` calls any OpenAI-compatible chat API, hosted or local,
 with its key read from the environment variable named by `api_key_env`; 429s,
 5xx answers, timeouts and connection errors fall back to the next provider,
 while other 4xx answers come back to the client as 400 because retrying
-elsewhere would not fix the request.
+elsewhere would not fix the request. `tests/test_end_to_end.py` builds the
+gateway from config in front of fake upstreams on a real local port, so a slow
+upstream times out and a refused connection falls back as they would against a
+hosted API.
 
 ## Failover benchmark
 
