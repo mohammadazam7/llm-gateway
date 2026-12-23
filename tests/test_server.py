@@ -46,7 +46,31 @@ def test_bad_requests_are_422() -> None:
 
 
 def test_health() -> None:
-    assert client(Router([SimulatedProvider("p")])).get("/healthz").json() == {"status": "ok"}
+    assert client(Router([SimulatedProvider("p")])).get("/healthz").json() == {
+        "status": "ok",
+        "providers": [{"name": "p", "breaker": None}],
+    }
+
+
+def test_health_reports_open_breakers() -> None:
+    bad = SimulatedProvider("bad", latency_s=0.001, error_rate=1.0)
+    good = SimulatedProvider("good", latency_s=0.001)
+    router = Router.with_breakers([bad, good], failure_threshold=2, cooldown_s=60)
+    c = client(router)
+    assert c.get("/healthz").json()["status"] == "ok"
+    for _ in range(2):
+        assert c.post("/v1/chat/completions", json=BODY).status_code == 200
+    health = c.get("/healthz").json()
+    assert health["status"] == "degraded"
+    assert health["providers"] == [
+        {"name": "bad", "breaker": "open"},
+        {"name": "good", "breaker": "closed"},
+    ]
+    alone = Router.with_breakers([bad], failure_threshold=1, cooldown_s=60)
+    c = client(alone)
+    assert c.post("/v1/chat/completions", json=BODY).status_code == 502
+    r = c.get("/healthz")
+    assert r.status_code == 503 and r.json()["status"] == "unavailable"
 
 
 class Refusing:

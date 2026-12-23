@@ -17,6 +17,7 @@ from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from llm_gateway.breaker import OPEN
 from llm_gateway.budgets import BudgetExceeded
 from llm_gateway.providers import ChatRequest, Message, RequestRejected
 from llm_gateway.router import AllProvidersFailed, Router
@@ -40,9 +41,26 @@ def _error(status: int, kind: str, message: str) -> JSONResponse:
 def create_app(router: Router) -> FastAPI:
     app = FastAPI(title="llm-gateway")
 
-    @app.get("/healthz")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
+    @app.get("/healthz", response_model=None)
+    def health() -> dict[str, Any] | JSONResponse:
+        # Each provider with its breaker state (null when breakers are off). When every
+        # breaker is open no request can be served until a cooldown ends, so say so
+        # with 503 for a load balancer; one open breaker is only "degraded".
+        states = [
+            {
+                "name": p.name,
+                "breaker": router.breakers[p.name].state
+                if router.breakers and p.name in router.breakers
+                else None,
+            }
+            for p in router.providers
+        ]
+        open_count = sum(s["breaker"] == OPEN for s in states)
+        if open_count == len(states):
+            return JSONResponse(
+                status_code=503, content={"status": "unavailable", "providers": states}
+            )
+        return {"status": "degraded" if open_count else "ok", "providers": states}
 
     @app.post("/v1/chat/completions", response_model=None)
     async def chat(

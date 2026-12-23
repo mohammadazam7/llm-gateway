@@ -32,7 +32,9 @@ its outcome and time, the provider that answered and the cost.
 client only needs a new base URL. The `X-Team` header names the team for
 budgets and tracing. A team over budget gets 429, a request an upstream
 refused as invalid gets 400 and a request no provider could answer gets 502,
-each with an OpenAI-style error body; malformed requests get 422. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
+each with an OpenAI-style error body; malformed requests get 422. `GET /healthz`
+lists each provider with its breaker state; it reports `degraded` while any breaker
+is open and answers 503 `unavailable` when all of them are, for a load balancer. `opentelemetry-api` is held below 1.46 in `constraints.txt`.
 
 ## Run it
 
