@@ -26,6 +26,7 @@ class ChatRequest:
     messages: tuple[Message, ...]
     max_tokens: int = 256
     team: str = "default"
+    temperature: float | None = None  # None leaves the upstream's default
 
     def prompt_tokens(self) -> int:
         # Rough count, four characters per token. Good enough for budgets;

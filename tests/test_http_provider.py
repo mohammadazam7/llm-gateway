@@ -79,3 +79,13 @@ def test_router_falls_back_from_a_failing_http_provider() -> None:
     out = asyncio.run(Router([down, up]).complete(REQ))
     assert out.response.provider == "sim"
     assert [a.outcome for a in out.attempts] == ["error", "ok"]
+
+
+def test_temperature_is_sent_only_when_given() -> None:
+    from dataclasses import replace
+
+    app = fake()
+    asyncio.run(provider(app).complete(REQ))
+    asyncio.run(provider(app).complete(replace(REQ, temperature=0.2)))
+    first, second = (body for body, _ in app.state.seen)
+    assert "temperature" not in first and second["temperature"] == 0.2

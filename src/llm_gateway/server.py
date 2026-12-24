@@ -32,6 +32,7 @@ class ChatCompletionIn(BaseModel):
     model: str
     messages: list[ChatMessageIn] = Field(min_length=1)
     max_tokens: int = Field(default=256, ge=1)
+    temperature: float | None = Field(default=None, ge=0, le=2)
 
 
 def _error(status: int, kind: str, message: str) -> JSONResponse:
@@ -71,6 +72,7 @@ def create_app(router: Router) -> FastAPI:
             messages=tuple(Message(m.role, m.content) for m in body.messages),
             max_tokens=body.max_tokens,
             team=x_team,
+            temperature=body.temperature,
         )
         try:
             out = await router.complete(request)

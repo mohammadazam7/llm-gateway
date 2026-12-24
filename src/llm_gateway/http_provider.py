@@ -45,6 +45,8 @@ class OpenAICompatibleProvider:
             "messages": [{"role": m.role, "content": m.content} for m in request.messages],
             "max_tokens": request.max_tokens,
         }
+        if request.temperature is not None:
+            body["temperature"] = request.temperature
         client = self.client or httpx.AsyncClient(timeout=self.timeout_s)
         start = time.perf_counter()
         try:

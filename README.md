@@ -19,7 +19,9 @@ An exact-match response cache returns the earlier answer when the same
 model, messages and max_tokens come in again, which is common with agent
 retries and loops. Entries expire after a TTL and the least recently used
 are dropped past `max_entries`. A cache hit makes no upstream call and is not
-charged to the team's budget; failed requests are never cached.
+charged to the team's budget; failed requests are never cached, and neither are
+requests that ask for sampling with a `temperature` above 0, which is passed on
+to the upstream as sent.
 
 Pass a `Tracer` to record one JSON line per request: team, model, status
 (`ok`, `cache_hit`, `all_failed` or `over_budget`), every provider tried with

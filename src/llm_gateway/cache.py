@@ -5,6 +5,9 @@ tool descriptions). Caching by a hash of the model, messages and max_tokens
 returns the earlier answer without paying for it again. Entries expire after
 ttl_s, and the cache holds at most max_entries, dropping the least recently
 used. A cache hit costs nothing, so it is not charged to the team's budget.
+
+A request that asks for sampling (temperature above 0) is never cached: the
+caller wants a fresh answer each time, and replaying one would hide that.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ def cache_key(request: ChatRequest) -> str:
     payload = {
         "model": request.model,
         "max_tokens": request.max_tokens,
+        "temperature": request.temperature,
         "messages": [[m.role, m.content] for m in request.messages],
     }
     blob = json.dumps(payload, separators=(",", ":"), sort_keys=True)
@@ -46,7 +50,13 @@ class ResponseCache:
         if self.ttl_s <= 0:
             raise ValueError("ttl_s must be positive")
 
+    @staticmethod
+    def cacheable(request: ChatRequest) -> bool:
+        return request.temperature is None or request.temperature == 0
+
     def get(self, request: ChatRequest) -> ChatResponse | None:
+        if not self.cacheable(request):
+            return None
         key = cache_key(request)
         item = self._items.get(key)
         if item is None or self.clock() - item[0] >= self.ttl_s:
@@ -59,6 +69,8 @@ class ResponseCache:
         return item[1]
 
     def put(self, request: ChatRequest, response: ChatResponse) -> None:
+        if not self.cacheable(request):
+            return
         key = cache_key(request)
         self._items[key] = (self.clock(), response)
         self._items.move_to_end(key)

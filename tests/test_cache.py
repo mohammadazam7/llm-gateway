@@ -88,3 +88,17 @@ def test_failed_requests_are_not_cached() -> None:
         with pytest.raises(AllProvidersFailed):
             asyncio.run(router.complete(req()))
     assert bad.calls == 2
+
+
+def test_sampled_requests_bypass_the_cache() -> None:
+    from dataclasses import replace
+
+    c = ResponseCache()
+    hot = replace(req(), temperature=0.7)
+    c.put(hot, RESP)
+    assert c.get(hot) is None and len(c) == 0
+    assert (c.hits, c.misses) == (0, 0)  # not a cache question at all
+    cold = replace(req(), temperature=0.0)
+    c.put(cold, RESP)
+    assert c.get(cold) is RESP
+    assert cache_key(cold) != cache_key(req())  # 0 and "upstream default" may differ

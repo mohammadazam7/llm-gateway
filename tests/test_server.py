@@ -89,3 +89,9 @@ def test_upstream_refusal_is_400_without_fallback() -> None:
     err = r.json()["error"]
     assert err["type"] == "invalid_request_error" and "max_tokens" in err["message"]
     assert backup.calls == 0
+
+
+def test_temperature_out_of_range_is_422() -> None:
+    c = client(Router([SimulatedProvider("p", latency_s=0.001)]))
+    assert c.post("/v1/chat/completions", json={**BODY, "temperature": 2.5}).status_code == 422
+    assert c.post("/v1/chat/completions", json={**BODY, "temperature": 0.3}).status_code == 200
