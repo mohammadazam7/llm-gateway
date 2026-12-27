@@ -95,7 +95,42 @@ def build_router(data: dict[str, Any], base: Path = Path(".")) -> Router:
     if len(set(names)) != len(names):
         raise ConfigError(f"provider names must be unique: {names}")
 
+    _known(data, "the config", {"providers", "router", "budgets", "cache", "tracing"})
     router_cfg = data.get("router", {})
+    _known(router_cfg, "[router]", {"attempt_timeout_s", "estimate_usd", "breaker"})
+    for table, keys in (
+        ("budgets", {"teams", "window_s", "default_usd"}),
+        ("cache", {"max_entries", "ttl_s"}),
+        ("tracing", {"path"}),
+    ):
+        if table in data:
+            _known(data[table], f"[{table}]", keys)
+    if "breaker" in router_cfg:
+        _known(router_cfg["breaker"], "[router.breaker]", {"failure_threshold", "cooldown_s"})
+    try:
+        return _assemble(data, router_cfg, providers, names, base)
+    except (TypeError, ValueError) as err:
+        # A bad value anywhere (a negative TTL, a word where a number goes) is a config
+        # error with the section's own message, not a traceback.
+        raise ConfigError(str(err)) from err
+
+
+def _known(table: object, where: str, allowed: set[str]) -> None:
+    """Refuse keys the gateway would otherwise ignore, so a typo is not silently dropped."""
+    if not isinstance(table, dict):
+        raise ConfigError(f"{where} must be a table")
+    unknown = set(table) - allowed
+    if unknown:
+        raise ConfigError(f"{where}: unknown keys {sorted(unknown)}")
+
+
+def _assemble(
+    data: dict[str, Any],
+    router_cfg: dict[str, Any],
+    providers: list[Provider],
+    names: list[str],
+    base: Path,
+) -> Router:
     breakers = None
     if "breaker" in router_cfg:
         b = router_cfg["breaker"]
@@ -119,18 +154,15 @@ def build_router(data: dict[str, Any], base: Path = Path(".")) -> Router:
     if "tracing" in data:
         path = data["tracing"].get("path")
         tracer = Tracer(base / path if path else None)
-    try:
-        return Router(
-            providers,
-            attempt_timeout_s=float(router_cfg.get("attempt_timeout_s", 1.0)),
-            breakers=breakers,
-            budgets=budgets,
-            estimate_usd=float(router_cfg.get("estimate_usd", 0.0)),
-            cache=cache,
-            tracer=tracer,
-        )
-    except ValueError as err:
-        raise ConfigError(str(err)) from err
+    return Router(
+        providers,
+        attempt_timeout_s=float(router_cfg.get("attempt_timeout_s", 1.0)),
+        breakers=breakers,
+        budgets=budgets,
+        estimate_usd=float(router_cfg.get("estimate_usd", 0.0)),
+        cache=cache,
+        tracer=tracer,
+    )
 
 
 def load(path: Path) -> Router:

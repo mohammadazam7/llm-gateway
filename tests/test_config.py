@@ -45,6 +45,18 @@ def test_minimal_config_has_no_extras() -> None:
         ({"providers": [{"name": "a", "latncy_s": 1}]}, "unknown keys"),
         ({"providers": [{"name": "a"}, {"name": "a"}]}, "unique"),
         ({"providers": [{"name": "a"}], "router": {"attempt_timeout_s": 0}}, "positive"),
+        ({"providers": [{"name": "a"}], "router": {"atempt_timeout_s": 2}}, r"\[router\]: unknown"),
+        (
+            {"providers": [{"name": "a"}], "cache": {"ttl": 60}},
+            r"\[cache\]: unknown keys \['ttl'\]",
+        ),
+        ({"providers": [{"name": "a"}], "budget": {"teams": {}}}, "the config: unknown keys"),
+        (
+            {"providers": [{"name": "a"}], "router": {"breaker": {"threshold": 2}}},
+            r"\[router.breaker\]: unknown",
+        ),
+        ({"providers": [{"name": "a"}], "cache": {"ttl_s": "soon"}}, "could not convert"),
+        ({"providers": [{"name": "a"}], "tracing": "trace.jsonl"}, r"\[tracing\] must be a table"),
     ],
 )
 def test_bad_configs_say_what_is_wrong(data: dict[str, object], message: str) -> None:
