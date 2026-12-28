@@ -41,6 +41,7 @@ is open and answers 503 `unavailable` when all of them are, for a load balancer.
 ## Run it
 
 ```bash
+llm-gateway --config gateway.example.toml --check   # validate and show the setup
 llm-gateway --config gateway.example.toml --port 8080
 curl -s localhost:8080/v1/chat/completions -H 'X-Team: search' \
   -d '{"model": "any", "messages": [{"role": "user", "content": "hello"}]}'

@@ -36,6 +36,7 @@ Providers of kind "openai_compatible" call any OpenAI-compatible chat API::
 from __future__ import annotations
 
 import argparse
+import sys
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -178,9 +179,35 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--config", type=Path, required=True)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="load the config, print what it sets up and exit without serving (for CI)",
+    )
     args = ap.parse_args(argv)
+    try:
+        router = load(args.config)
+    except (OSError, ConfigError) as err:
+        print(f"llm-gateway: {args.config}: {err}", file=sys.stderr)
+        raise SystemExit(2) from None
+    if args.check:
+        print(describe(router))
+        return
     import uvicorn
 
     from llm_gateway.server import create_app
 
-    uvicorn.run(create_app(load(args.config)), host=args.host, port=args.port)
+    uvicorn.run(create_app(router), host=args.host, port=args.port)
+
+
+def describe(router: Router) -> str:
+    """What a loaded config sets up, in the order a request meets it."""
+    lines = [
+        "providers, in fallback order: " + ", ".join(p.name for p in router.providers),
+        f"attempt timeout: {router.attempt_timeout_s:g} s",
+        "breaker: " + ("on" if router.breakers else "off"),
+        "budgets: " + ("on" if router.budgets is not None else "off"),
+        "cache: " + ("on" if router.cache is not None else "off"),
+        "tracing: " + ("on" if router.tracer is not None else "off"),
+    ]
+    return "\n".join(lines)

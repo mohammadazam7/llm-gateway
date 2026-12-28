@@ -89,3 +89,21 @@ def test_http_provider_from_config() -> None:
     )
     (p,) = router.providers
     assert isinstance(p, OpenAICompatibleProvider) and p.api_key_env == "LOCAL_KEY"
+
+
+def test_check_prints_the_setup_and_bad_files_exit_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from llm_gateway.config import main
+
+    example = Path(__file__).parent.parent / "gateway.example.toml"
+    main(["--config", str(example), "--check"])
+    out = capsys.readouterr().out
+    assert out.startswith("providers, in fallback order: ")
+    assert "breaker: on" in out
+    bad = tmp_path / "bad.toml"
+    bad.write_text('[[providers]]\nname = "a"\n[cache]\nttl = 5\n')
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--config", str(bad), "--check"])
+    assert exit_info.value.code == 2
+    assert "unknown keys" in capsys.readouterr().err
