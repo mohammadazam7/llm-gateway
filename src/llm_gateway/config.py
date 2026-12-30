@@ -200,13 +200,22 @@ def main(argv: list[str] | None = None) -> None:
     uvicorn.run(create_app(router), host=args.host, port=args.port)
 
 
+def _budgets(router: Router) -> str:
+    b = router.budgets
+    if b is None:
+        return "off"
+    teams = ", ".join(f"{team} ${limit:g}" for team, limit in sorted(b.limits_usd.items()))
+    other = "no limit" if b.default_limit_usd is None else f"${b.default_limit_usd:g}"
+    return f"on, per {b.window_s:g} s: {teams or 'no named teams'}; other teams {other}"
+
+
 def describe(router: Router) -> str:
     """What a loaded config sets up, in the order a request meets it."""
     lines = [
         "providers, in fallback order: " + ", ".join(p.name for p in router.providers),
         f"attempt timeout: {router.attempt_timeout_s:g} s",
         "breaker: " + ("on" if router.breakers else "off"),
-        "budgets: " + ("on" if router.budgets is not None else "off"),
+        "budgets: " + _budgets(router),
         "cache: " + ("on" if router.cache is not None else "off"),
         "tracing: " + ("on" if router.tracer is not None else "off"),
     ]

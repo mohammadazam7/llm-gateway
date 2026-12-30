@@ -101,6 +101,7 @@ def test_check_prints_the_setup_and_bad_files_exit_2(
     out = capsys.readouterr().out
     assert out.startswith("providers, in fallback order: ")
     assert "breaker: on" in out
+    assert "budgets: on, per " in out and "other teams" in out
     bad = tmp_path / "bad.toml"
     bad.write_text('[[providers]]\nname = "a"\n[cache]\nttl = 5\n')
     with pytest.raises(SystemExit) as exit_info:

@@ -34,6 +34,8 @@ class Budgets:
     def __post_init__(self) -> None:
         if any(v < 0 for v in self.limits_usd.values()):
             raise ValueError("budget limits cannot be negative")
+        if self.default_limit_usd is not None and self.default_limit_usd < 0:
+            raise ValueError("default_usd cannot be negative")
         if self.window_s <= 0:
             raise ValueError("window_s must be positive")
 

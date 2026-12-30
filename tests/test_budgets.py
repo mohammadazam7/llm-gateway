@@ -96,3 +96,8 @@ def test_other_teams_are_not_affected() -> None:
         asyncio.run(router.complete(req("agents")))
     out = asyncio.run(router.complete(req("support")))
     assert out.response.provider == "p"
+
+
+def test_a_negative_default_limit_is_refused() -> None:
+    with pytest.raises(ValueError, match="default_usd"):
+        Budgets({}, default_limit_usd=-1.0)
